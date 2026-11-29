@@ -1,0 +1,79 @@
+name: Build DN FF CLUB APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Node Dependencies
+        run: npm install
+
+      - name: Build Web App
+        run: npm run build
+
+      - name: Create Android Project
+        run: npx cap add android
+
+      - name: Sync Capacitor
+        run: npx cap sync android
+
+      - name: Install Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Copy Native Files
+        run: |
+          mkdir -p android/app/src/main/java/com/dnffclub
+          mkdir -p android/app/src/main/res/xml
+
+          cp native/MainActivity.java android/app/src/main/java/com/dnffclub/
+          cp native/ApkInstaller.java android/app/src/main/java/com/dnffclub/
+          cp native/ApkFileProvider.java android/app/src/main/java/com/dnffclub/
+          cp native/apk_paths.xml android/app/src/main/res/xml/
+          cp native/proguard-extra.pro android/app/proguard-rules.pro
+
+      - name: Patch Android Manifest
+        run: python scripts/patch_manifest.py
+
+      - name: Patch Firebase
+        run: python scripts/patch_firebase.py
+
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DN-FF-CLUB-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
